@@ -284,6 +284,7 @@
         .input-group button { padding: 16px 24px; border: none; border-radius: 12px; background-color: #38bdf8; color: #0f172a; font-weight: bold; font-size: 16px; cursor: pointer; transition: transform 0.1s, opacity 0.2s; flex-shrink: 0; }
         .input-group button:active { transform: scale(0.96); opacity: 0.8; }
     </style>
+    <script src="https://unpkg.com/compromise"></script>
 </head>
 <body class="theme-dark" data-session-state="active" data-timeline-fork="main">
     <!-- HIDDEN OCULAR NERVE CANVAS & VIDEO FEED FOR BASE64 VISUAL PROCESSING -->
@@ -1521,6 +1522,81 @@
             <button onclick="processChat()">Send</button>
         </div>
     </div>
+
+    <script>
+        window.localDictionary = {
+            "hello": "An expression or greeting used to begin a conversation.",
+            "developer": "A person or entity that creates computer software.",
+            "music": "Vocal or instrumental sounds combined in such a way as to produce beauty of form, harmony, and expression of emotion.",
+            "syntaxometry": "The geometric and spatial measurement of structural code architecture.",
+            "trembulous": "A vibrational state of digital or acoustic resonance within a system.",
+            "somastack": "The physical and full-stack integration of bodily movement and software deployment.",
+            "harmonode": "A centralized digital intersection where musical composition meets code execution."
+        };
+
+        const chatBox = document.getElementById('chatBox');
+        const chatInput = document.getElementById('chatInput');
+        const wheel = document.getElementById("inventorsWheel");
+
+        async function fetchDefinition(queryWord) {
+            const word = queryWord.toLowerCase().trim();
+            if (window.localDictionary && window.localDictionary[word]) {
+                return `<span class="status-badge tier-1">Local Vault (Tier 1)</span><br>${window.localDictionary[word]}`;
+            }
+            if (!navigator.onLine) {
+                if (typeof window.nlp !== 'undefined') {
+                    let doc = window.nlp(word);
+                    let root = doc.verbs().out('array')[0] || doc.nouns().out('array')[0] || word;
+                    return `<span class="status-badge tier-2">Offline Engine (Tier 2)</span><br>Offline Analysis: Syntactically related to the root structure: '<b>${root}</b>'.`;
+                }
+                return `<span class="status-badge tier-error">OFFLINE</span><br>System offline and NLP module unavailable.`;
+            }
+            try {
+                const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${word}`);
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                const definition = data[0]?.meanings[0]?.definitions[0]?.definition;
+                if (definition) {
+                    return `<span class="status-badge tier-3">Cloud API (Tier 3)</span><br>${definition}`;
+                } else {
+                    return `<span class="status-badge tier-error">NOT FOUND</span><br>Definition for '${word}' not found.`;
+                }
+            } catch (error) {
+                return `<span class="status-badge tier-error">NETWORK ERROR</span><br>Unable to retrieve definition for '${word}'.`;
+            }
+        }
+
+        async function processChat() {
+            const text = chatInput.value.trim();
+            if (!text) return;
+            
+            const userMsg = document.createElement('div');
+            userMsg.className = 'message user';
+            userMsg.textContent = text;
+            chatBox.appendChild(userMsg);
+            
+            chatInput.value = '';
+            chatBox.scrollTop = chatBox.scrollHeight;
+            wheel.className = "inventor-wheel thinking";
+            
+            await new Promise(resolve => setTimeout(resolve, 800));
+            
+            const definitionHTML = await fetchDefinition(text);
+            
+            const aiMsg = document.createElement('div');
+            aiMsg.className = 'message ai';
+            aiMsg.innerHTML = definitionHTML; 
+            chatBox.appendChild(aiMsg);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            
+            wheel.className = "inventor-wheel complete";
+            setTimeout(() => { wheel.className = "inventor-wheel idle"; }, 1400);
+        }
+
+        chatInput.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') processChat();
+        });
+    </script>
 
 </body>
 </html>
