@@ -26,6 +26,35 @@
     <!-- TIER 1 LOCAL HISTORY VAULT -->
     <script src="./jai_history.js"></script>
 
+    <!-- WebLLM Engine for In-Browser Llama 3 Inference via WebGPU -->
+    <script type="module">
+        import { CreateMLCEngine } from "https://esm.run/@mlc.ai/web-llm";
+
+        window.JAI_LLAMA3_ENGINE = null;
+
+        async function initLlama3Engine() {
+            const statusDisplay = document.getElementById('status-text') || document.getElementById('tts-status');
+            if (statusDisplay) statusDisplay.innerText = "Initializing Llama 3 WebGPU...";
+
+            try {
+                window.JAI_LLAMA3_ENGINE = await CreateMLCEngine("Llama-3-8B-Instruct-q4f32_1", {
+                    initProgressCallback: (progress) => {
+                        const pct = Math.round(progress.progress * 100);
+                        if (statusDisplay) statusDisplay.innerText = `Loading Llama 3: ${pct}%`;
+                    }
+                });
+
+                if (statusDisplay) statusDisplay.innerText = "Llama 3 WebGPU Online";
+                console.log("[JAI App] Llama 3 WebGPU engine loaded successfully.");
+            } catch (error) {
+                console.warn("[JAI App] WebGPU unavailable or Llama 3 load failed. Operating in Local Vault mode.", error);
+                if (statusDisplay) statusDisplay.innerText = "Local Vault Active (Offline)";
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", initLlama3Engine);
+    </script>
+
     <style>
         /* =========================================================================
            CORE SYSTEM ARCHITECTURE & COSMIC DEEP SPACE DESIGN TOKENS
@@ -738,6 +767,59 @@
         // =====================================================================
         
         // ==========================================
+        // AUTONOMOUS CLOSED-LOOP ROUTING ENGINE (LLAMA 3 & LOCAL VAULTS)
+        // ==========================================
+        async function executeJAIQuery(userInput) {
+            const cleanInput = userInput.trim();
+            if (!cleanInput) return;
+
+            // 1. Log to history.js vault
+            if (typeof JAI_HISTORY_VAULT !== 'undefined' && Array.isArray(JAI_HISTORY_VAULT)) {
+                JAI_HISTORY_VAULT.push({ timestamp: new Date().toISOString(), query: cleanInput });
+            }
+
+            // 2. Evaluate Local Math / Math.js first (Zero-latency numeric computation)
+            if (typeof evaluateLocalMath === 'function') {
+                const mathResult = evaluateLocalMath(cleanInput);
+                if (mathResult) return mathResult;
+            }
+
+            // 3. Evaluate Local Dictionary / Lexicon Vault
+            if (typeof resolveDictionaryQuery === 'function') {
+                const dictResult = await resolveDictionaryQuery(cleanInput);
+                if (dictResult && !dictResult.includes("unmapped")) {
+                    return dictResult;
+                }
+            }
+
+            // 4. Route to Local Llama 3 Engine (WebGPU)
+            if (window.JAI_LLAMA3_ENGINE) {
+                try {
+                    const reply = await window.JAI_LLAMA3_ENGINE.chat.completions.create({
+                        messages: [
+                            { 
+                                role: "system", 
+                                content: "You are the JAI App core logic—an autonomous digital assistant and thought partner. Operate 100% offline. Synthesize insights using math.js, english.js, and history.js context." 
+                            },
+                            { role: "user", content: cleanInput }
+                        ]
+                    });
+                    return reply.choices[0].message.content;
+                } catch (err) {
+                    console.warn("[JAI App] Llama 3 inference error. Executing local NLP fallback.", err);
+                }
+            }
+
+            // 5. Final Fallback: Local Compromise.js NLP
+            if (typeof analyzeWordRootOffline === 'function') {
+                return analyzeWordRootOffline(cleanInput);
+            }
+
+            return `JAI App: Local context processed for "${cleanInput}".`;
+        }
+        window.executeJAIQuery = executeJAIQuery;
+
+        // ==========================================
         // SOVEREIGN LOCAL ENGINE HANDLERS (Math.js & Compromise.js)
         // ==========================================
         function evaluateLocalMath(expression) {
@@ -1426,10 +1508,10 @@
                         return;
                     }
 
-                    if (!navigator.onLine || activeMode !== "cloud") {
-                        const localResponse = generateDynamicOfflineResponse(prompt, activeMode);
+                    if (window.JAI_LLAMA3_ENGINE || !navigator.onLine || activeMode !== "cloud") {
+                        if (dom.transcriptLine) dom.transcriptLine.innerText = window.JAI_LLAMA3_ENGINE ? `"Llama 3 WebGPU Engine Inferring..."` : `"Offline compute engaged. Bypassing cloud API."`;
+                        const localResponse = await executeJAIQuery(prompt);
                         dom.ttsInput.value = localResponse;
-                        if (dom.transcriptLine) dom.transcriptLine.innerText = `"Offline compute engaged. Bypassing cloud API."`;
                         dom.generateAiBtn.disabled = false;
                         runVisualizer(false);
                         setTimeout(() => dom.playBtn.click(), 200);
