@@ -11,9 +11,6 @@
     <!-- Compiled Tailwind CSS local build reference -->
     <link href="./output.css" rel="stylesheet">
     
-    <!-- Compiled Tailwind CSS local build reference -->
-    <link href="./output.css" rel="stylesheet">
-    
     <!-- TIER 1 NEURO-SYMBOLIC ENGINE: Local Math.js -->
     <script src="./math.js"></script>
 
@@ -823,17 +820,56 @@
         // SOVEREIGN LOCAL ENGINE HANDLERS (Math.js & Compromise.js)
         // ==========================================
         function evaluateLocalMath(expression) {
+            if (!expression) return null;
+            const cleanExp = expression.replace(/what is|calculate|=|\?/gi, '').trim();
+            if (/^[0-9+\-*/.() ]+$/.test(cleanExp) && cleanExp.length > 0) {
+                try {
+                    if (typeof math !== 'undefined' && math.evaluate) {
+                        const res = math.evaluate(cleanExp);
+                        return `The answer is ${res}`;
+                    }
+                    const res = Function(`'use strict'; return (${cleanExp})`)();
+                    return `The answer is ${res}`;
+                } catch (e) {
+                    return null;
+                }
+            }
             if (typeof math !== 'undefined') {
                 try {
                     const result = math.evaluate(expression);
-                    return `Local Math Engine: ${expression} = ${result}`;
+                    return `The answer is ${result}`;
                 } catch (e) {
-                    console.warn("[OmniStack] Math evaluation syntax error:", e);
                     return null;
                 }
             }
             return null;
         }
+
+        function speakAutonomousResponse(textToSpeak) {
+            if (!textToSpeak) return;
+            const cleanText = textToSpeak.replace(/<[^>]*>/g, '').replace(/[*#]/g, '');
+            const ttsInput = document.getElementById('tts-input');
+            const playBtn = document.getElementById('play-btn');
+            if (ttsInput) {
+                ttsInput.value = cleanText;
+                if (playBtn) {
+                    setTimeout(() => playBtn.click(), 100);
+                    return;
+                }
+            }
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(cleanText);
+                utterance.rate = 0.96;
+                utterance.pitch = 1.0;
+                const voices = window.speechSynthesis.getVoices();
+                if (voices.length > 0) {
+                    utterance.voice = voices.find(v => v.lang.includes('en')) || voices[0];
+                }
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+        window.speakAutonomousResponse = speakAutonomousResponse;
 
         function analyzeWordRootOffline(word) {
             if (typeof window.nlp !== 'undefined') {
@@ -1223,8 +1259,14 @@
                     isRecording = false;
                     dom.micBtn.classList.remove('mic-active');
                     runVisualizer(false);
-                    if(!dom.aiPromptInput.value.trim()) {
+                    const spokenQuery = dom.aiPromptInput.value.trim();
+                    if (!spokenQuery) {
                         dom.aiPromptInput.placeholder = "Ask Jai (Math, History, Lexicon, Dictionary)...";
+                    } else {
+                        // Auto-dispatch query when microphone finishes listening
+                        setTimeout(() => {
+                            if (dom.generateAiBtn) dom.generateAiBtn.click();
+                        }, 250);
                     }
                 };
 
@@ -1549,10 +1591,11 @@
                             setTimeout(() => dom.playBtn.click(), 200);
                         }
                     } catch (error) {
-                        console.warn("Cloud API unreachable or throttled. Routing to local synthesis.", error);
-                        const fallbackMsg = generateDynamicOfflineResponse(prompt, "cloud");
-                        dom.ttsInput.value = fallbackMsg;
+                        console.warn("Cloud API unreachable or throttled. Routing directly to Local JAI Engine...", error);
                         if (dom.transcriptLine) dom.transcriptLine.innerText = `"Cloud link offline (500/timeout). Synthesizing local fallback."`;
+                        const fallbackMsg = await executeJAIQuery(prompt);
+                        dom.ttsInput.value = fallbackMsg;
+                        antiGravityLanguageDetect(fallbackMsg);
                         updateUIState('idle');
                         setTimeout(() => dom.playBtn.click(), 200);
                     } finally {
@@ -1676,9 +1719,20 @@
             chatBox.scrollTop = chatBox.scrollHeight;
             wheel.className = "inventor-wheel thinking";
             
-            await new Promise(resolve => setTimeout(resolve, 800));
+            await new Promise(resolve => setTimeout(resolve, 300));
             
-            const definitionHTML = await fetchDefinition(text);
+            let definitionHTML = "";
+            const mathResult = evaluateLocalMath(text);
+            if (mathResult !== null) {
+                definitionHTML = `<span class="status-badge tier-1">Local Math (Tier 1)</span><br>${mathResult}`;
+            } else {
+                try {
+                    const localQueryRes = await executeJAIQuery(text);
+                    definitionHTML = `<span class="status-badge tier-1">Local Core (Tier 1)</span><br>${localQueryRes}`;
+                } catch(e) {
+                    definitionHTML = await fetchDefinition(text);
+                }
+            }
             
             const aiMsg = document.createElement('div');
             aiMsg.className = 'message ai';
@@ -1686,6 +1740,8 @@
             chatBox.appendChild(aiMsg);
             chatBox.scrollTop = chatBox.scrollHeight;
             
+            speakAutonomousResponse(definitionHTML);
+
             wheel.className = "inventor-wheel complete";
             setTimeout(() => { wheel.className = "inventor-wheel idle"; }, 1400);
         }
