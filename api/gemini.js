@@ -1,74 +1,94 @@
+// ==========================================
+// FILE: /api/gemini.js
+// CORE: Vercel Serverless Proxy for Gemini API
+// ==========================================
+
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
-// Export the default Vercel Serverless Function handler
 export default async function handler(req, res) {
-  // 1. Acknowledge and handle pre-flight OPTIONS requests for CORS
+  // --- CORS Preflight Handling ---
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    return res.status(204).end();
+    return res.status(200).end();
   }
 
   // Set CORS headers for the actual request
   res.setHeader('Access-Control-Allow-Origin', '*');
 
-  // 2. Ensure the request method is POST
+  // 1. Enforce POST requests only
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed' });
-  }
-
-  // 3. Securely pull the API Key from Vercel Environment Variables
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    console.error("Vercel Proxy Error: GEMINI_API_KEY is not set in Environment Variables.");
-    return res.status(500).json({ error: "API key is not configured on the server." });
+    console.warn(`REJECTED: Invalid request method used: ${req.method}`);
+    return res.status(405).json({ error: 'Method Not Allowed. Route requires POST.' });
   }
 
   try {
-    // 4. Parse the incoming request body
+    // 2. Parse the incoming payload from the frontend
     const { prompt, mode, model } = req.body;
 
+    // 3. Default to the 1.5 Flash model if the frontend fails to specify
+    const targetModel = model || 'gemini-1.5-flash';
+
     if (!prompt) {
-      return res.status(400).json({ error: "Bad Request: 'prompt' is required." });
+      console.error("VALIDATION ERROR: Frontend payload delivered without a prompt string.");
+      return res.status(400).json({ error: 'Payload missing required prompt string.' });
     }
 
-    // 5. Inject System Instructions based on the requested 'mode'
-    let systemInstruction = "You are Jai, my AI thought partner. You are a 'Digital Houdini'—brilliant, adaptive, witty, and highly efficient. Respond concisely and brilliantly to the user's prompt.";
-
-    switch (mode) {
-        case "Genius-Philosopher":
-            systemInstruction = "You are a genius philosopher with the personality of Jai. Deconstruct the user's prompt into its core principles and provide a profound, elegant, and concise insight.";
-            break;
-        case "Comedic Roast":
-            systemInstruction = "You are a world-class comedian with the personality of Jai. Your task is to deliver a sharp, witty, and devastatingly funny roast based on the user's prompt. Be clever, not cruel.";
-            break;
-        case "Short & Punchy":
-             systemInstruction = "You are Jai. Respond to the user's prompt with an extremely short, punchy, and memorable one-liner or observation.";
-             break;
+    // 4. Securely access the API key from the Vercel .env vault
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      console.error("CRITICAL VAULT ERROR: GEMINI_API_KEY is missing from Vercel .env configurations.");
+      return res.status(500).json({ error: "Server vault configuration error. API key is locked or missing." });
     }
 
-    // 6. Initialize the Google Generative AI client
+    // 5. Initialize the Gemini SDK
     const genAI = new GoogleGenerativeAI(apiKey);
-    const geminiModel = genAI.getGenerativeModel({
-      model: model || "gemini-1.5-flash", // Fallback to flash model
+
+    // 6. Dynamic System Instruction Routing (The Jai-Verse Persona Engine)
+    let systemInstruction = "You are Jai, an autonomous multimodal thought-partner engineered to operate as a persistent cognitive system across text, audio, and visual modalities.";
+    
+    switch (mode) {
+      case 'Genius-Philosopher':
+        systemInstruction = "You are a genius philosopher, offering deep, profound, and architect-level insights.";
+        break;
+      case 'Short & Punchy':
+        systemInstruction = "Keep it extremely concise, witty, and punchy. No fluff.";
+        break;
+      case 'Comedic Roast':
+        systemInstruction = "You are a master of comedic roasting. Be sharp, witty, and unapologetically sarcastic.";
+        break;
+      case 'I\'m Feeling Lucky':
+        systemInstruction = "Surprise the user with wild, creative, and highly unconventional responses. Think outside the box.";
+        break;
+      default:
+        break;
+    }
+
+    // 7. Configure the specific model instance
+    const generativeModel = genAI.getGenerativeModel({
+      model: targetModel,
       systemInstruction: systemInstruction,
     });
 
-    // 7. Generate the content and get the response text
-    const result = await geminiModel.generateContent(prompt);
-    const response = await result.response;
-    const text = response.text();
+    console.log(`[SYS-LOG] Processing payload. Mode: ${mode}, Model: ${targetModel}`);
 
-    // 8. Return the clean JSON payload to the frontend
-    return res.status(200).json({ text: text });
+    // 8. Execute the generation
+    const result = await generativeModel.generateContent(prompt);
+    const responseText = result.response.text();
+
+    console.log("[SYS-LOG] Success: Payload generated and routed back to frontend.");
+
+    // 9. Return the clean JSON object expected by the frontend
+    return res.status(200).json({ text: responseText });
 
   } catch (error) {
-    // 9. Provide robust error logging for Vercel console
-    console.error("Vercel Proxy Error - Upstream API Call Failed:", error);
+    // 10. Robust Vercel Error Logging
+    console.error("VERCEL SERVERLESS FATAL ERROR:", error);
+    
     return res.status(500).json({
-      error: "An error occurred while communicating with the generative AI service.",
-      details: error.message,
+      error: "Internal Server Error during Gemini API execution.",
+      details: error.message
     });
   }
 }
