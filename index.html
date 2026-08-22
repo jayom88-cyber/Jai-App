@@ -54,9 +54,10 @@
         
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
        
-        body, main, div, button, img {
-            transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-        }
+        /* ISOLATED INTERACTIVE TRANSITIONS ONLY */
+button, a, .btn-pill, .btn-action-square, .magic-glow-hover {
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
         body {
             background-color: var(--bg-color);
             color: var(--text-color);
