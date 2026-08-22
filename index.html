@@ -231,6 +231,7 @@ button, a, .btn-pill, .btn-action-square, .magic-glow-hover {
             opacity: 0; transition: opacity 0.05s ease-in-out;
             display: flex; align-items: center; justify-content: center;
         }
+        .skin-layer.speaking .viseme-overlay { opacity: 1; }
         .viseme-overlay img {
             max-height: 100%; object-fit: contain; border-radius: 24px;
         }
@@ -974,6 +975,7 @@ button, a, .btn-pill, .btn-action-square, .magic-glow-hover {
         // ==========================================
         document.addEventListener('DOMContentLoaded', () => {
             let allSystemVoices = [], ttsState = 'idle', currentChunks = [], currentUtterance = null, animationFrameId = null, recognition = null, isRecording = false, isLanguageLocked = false;
+            const lastEqScales = [];
             let currentOcularBase64 = null;
             
             const deviceLang = (navigator.language || 'en').split('-')[0];
@@ -1188,12 +1190,18 @@ button, a, .btn-pill, .btn-action-square, .magic-glow-hover {
             // ==========================================
             const runVisualizer = (isSpeaking) => {
                 const bars = document.querySelectorAll('.eq-bar');
-                if (!isSpeaking) {
-                    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                if (animationFrameId !== null) {
+                    cancelAnimationFrame(animationFrameId);
                     animationFrameId = null;
-                    bars.forEach(bar => bar.style.transform = 'scaleY(1)');
-                    if (dom.pixarMouth) dom.pixarMouth.style.opacity = '0';
-                    if (dom.femaleMouth) dom.femaleMouth.style.opacity = '0';
+                }
+
+                if (!isSpeaking) {
+                    bars.forEach((bar, index) => {
+                        if (lastEqScales[index] !== 1) {
+                            bar.style.transform = 'scaleY(1)';
+                            lastEqScales[index] = 1;
+                        }
+                    });
                     return;
                 }
 
@@ -1206,12 +1214,11 @@ button, a, .btn-pill, .btn-action-square, .magic-glow-hover {
                     bars.forEach((bar, index) => {
                         const weight = waveWeights[index] || 1;
                         const magnitude = ((Math.random() * 0.8) * weight) + (simulatedVolume * weight) + 1;
-                        bar.style.transform = `scaleY(${magnitude})`;
+                        if (Math.abs((lastEqScales[index] ?? 1) - magnitude) > 0.015) {
+                            bar.style.transform = `scaleY(${magnitude})`;
+                            lastEqScales[index] = magnitude;
+                        }
                     });
-
-                    const isMouthOpen = simulatedVolume > 0.45;
-                    if (dom.pixarMouth) dom.pixarMouth.style.opacity = isMouthOpen ? '1' : '0';
-                    if (dom.femaleMouth) dom.femaleMouth.style.opacity = isMouthOpen ? '1' : '0';
 
                     animationFrameId = requestAnimationFrame(renderFrame);
                 }
